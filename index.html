@@ -7,6 +7,14 @@
 <meta name="claude:search" content="An interactive 3D cookbook that opens and turns its pages like a real hardbound book, resting on a softly animated green kitchen wallpaper. Readers flip through magazine-style recipe spreads with ingredient lists that rescale by servings and step-by-step methods marked with cooking action icons. An editor lets the cook add recipes, photos and page layouts, saved to a Google Sheet.">
 <meta name="description" content="Racikan: Maharani Pradani's Recipe & Cooking Book">
 <meta name="theme-color" content="#2f7a52">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="application-name" content="Racikan">
+<meta name="apple-mobile-web-app-title" content="Racikan">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..800&family=Jost:wght@300..700&display=swap" rel="stylesheet">
@@ -111,16 +119,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 .leaf.turnf .face.back .shd,.leaf.turnb .face.front .shd{animation:shadeB 1.15s var(--ease)}
 .leaf.hid{opacity:0}
 .leaf.notr{transition:none!important}
-.bend{position:absolute;top:0;left:50%;width:50%;height:100%;transform-style:preserve-3d;pointer-events:none}
-.bs{position:absolute;top:0;left:0;height:100%;transform-origin:0 50%;transform-style:preserve-3d;will-change:transform}
-.bf{position:absolute;top:0;left:0;height:100%;width:calc(100% + 1px);overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.bf.b{transform:rotateY(180deg)}
-.bf>.face{right:auto;transform:none!important;backface-visibility:visible;-webkit-backface-visibility:visible}
-.bf>.face>.shd{display:none}
-.bl{position:absolute;inset:0;z-index:60;pointer-events:none}
-.cast{position:absolute;top:0;width:50%;height:100%;pointer-events:none;z-index:480;opacity:0}
-.cast.l{left:0;background:linear-gradient(270deg,rgba(14,40,25,.34),rgba(14,40,25,.1) 22%,rgba(14,40,25,0) 60%)}
-.cast.r{left:50%;background:linear-gradient(90deg,rgba(14,40,25,.34),rgba(14,40,25,.1) 22%,rgba(14,40,25,0) 60%)}
+.peel{position:absolute;top:0;left:50%;width:50%;height:100%;pointer-events:none}
+.pw{position:absolute;inset:0;transform-origin:0 0}
+.pw>.face{transform:none!important;backface-visibility:visible;-webkit-backface-visibility:visible}
+.pw>.face>.shd{display:none}
+.psh{position:absolute;inset:0;z-index:60;pointer-events:none;border-radius:inherit}
+.pcast{position:absolute;top:0;width:100%;height:100%;pointer-events:none;z-index:1;display:none}
 @keyframes shadeA{0%{opacity:0}55%{opacity:1}100%{opacity:1}}
 @keyframes shadeB{0%{opacity:1}45%{opacity:1}100%{opacity:0}}
 .stack{position:absolute;top:0;height:100%;width:50%;background:transparent;pointer-events:none;transition:box-shadow .6s var(--ease),opacity .4s}
@@ -1346,102 +1350,129 @@ function buildPages(){
 }
 let leaves = [];
 
-/* ---------- curling pages ----------
-   A turning paper page is drawn as a chain of thin vertical strips. Each strip
-   is hinged to the one before it and tilts a little further, so the sheet bends
-   like real paper instead of swinging as a stiff board. The real page is hidden
-   (but still clickable) while its bendy copy is on screen. Covers stay rigid. */
+/* ---------- page peel (the same technique as the yearbook) ----------
+   A paper page turns like a sheet peeled from its corner: a straight fold line sweeps
+   across it, the part past the fold flips over (we see its back, mirrored across the
+   fold), and the page beneath shows through with a soft shadow along the fold.
+   The corner rises in a gentle arc as it travels. The real page is hidden (but still
+   clickable) while its peeling copy is on screen. The two covers stay rigid boards. */
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const BK = .34, BC = .3, BG = 1.35, SHC = '14,40,25';
+const SHC = '14,40,25';
 let GEN = 0;
-const benders = new Map();
+const peels = new Map();
 const easeIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const easeOut = t => 1 - Math.pow(1 - t, 3);
-const strips = () => single ? 8 : 11;
-const canBend = l => !REDUCE && leaves[l] && !leaves[l].classList.contains('board');
-function makeBend(l, n){
-  if (benders.has(l)) return benders.get(l);
-  const el = leaves[l], w = PW / n, F = el.children[0], B = el.children[1];
-  const root = document.createElement('div'); root.className = 'bend';
-  const slice = (face, off, cls) => {
-    const s = document.createElement('div'); s.className = 'bf ' + cls;
-    if (cls === 'b') s.style.transformOrigin = (w / 2).toFixed(2) + 'px 50%';
-    const c = face.cloneNode(true); c.style.left = (-off).toFixed(2) + 'px'; c.style.width = PW.toFixed(2) + 'px';
-    const sh = document.createElement('i'); sh.className = 'bl';
-    s.append(c, sh); return {s, sh};
-  };
-  let parent = root; const list = [];
-  for (let i = 0; i < n; i++) {
-    const st = document.createElement('div'); st.className = 'bs'; st.style.width = w.toFixed(2) + 'px';
-    if (i) st.style.left = '100%';
-    const f = slice(F, i * w, 'f'), b = slice(B, (n - 1 - i) * w, 'b');
-    st.append(f.s, b.s); parent.appendChild(st); parent = st; list.push({st, f:f.sh, b:b.sh});
+const PHt = () => PW * RATIO;
+const canPeel = l => !REDUCE && leaves[l] && !leaves[l].classList.contains('board');
+const polyCss = pts => pts.length < 3 ? 'polygon(0 0,0 0,0 0)' : 'polygon(' + pts.map(p => p[0].toFixed(2) + 'px ' + p[1].toFixed(2) + 'px').join(',') + ')';
+function clipPoly(P, fn){
+  const o = [];
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length], fa = fn(a), fb = fn(b);
+    if (fa >= 0) o.push(a);
+    if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
   }
+  return o;
+}
+function areaOf(P){ let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s / 2); }
+// a straight gradient whose stops are measured (in px) from a point, along a direction, inside a w×h box
+function gradAt(px, py, nx, ny, w, h, stops){
+  const th = Math.atan2(nx, -ny), L = Math.abs(w * nx) + Math.abs(h * ny), sx = w / 2 - nx * L / 2, sy = h / 2 - ny * L / 2, s0 = (px - sx) * nx + (py - sy) * ny;
+  return `linear-gradient(${th.toFixed(4)}rad,${stops.map(([o, c]) => `${c} ${(s0 + o).toFixed(1)}px`).join(',')})`;
+}
+// the corner can't tear away from the spine: keep it within reach of both spine corners
+function constrain(x, y, cy){
+  const W = PW, H = PHt(), D = Math.hypot(W, H);
+  let dx = x, dy = y - cy, d = Math.hypot(dx, dy);
+  if (d > W) { x = dx * W / d; y = cy + dy * W / d; }
+  const by = H - cy; dx = x; dy = y - by; d = Math.hypot(dx, dy);
+  if (d > D) { x = dx * D / d; y = by + dy * D / d; }
+  return [x, y];
+}
+function makePeel(l, cy){
+  if (peels.has(l)) return peels.get(l);
+  const el = leaves[l];
+  const root = document.createElement('div'); root.className = 'peel';
+  const wrap = face => { const w = document.createElement('div'); w.className = 'pw'; const sh = document.createElement('i'); sh.className = 'psh'; w.append(face.cloneNode(true), sh); return w; };
+  const cast = document.createElement('div'); cast.className = 'pcast';
+  const fr = wrap(el.children[0]), bk = wrap(el.children[1]);
+  root.append(cast, fr, bk);
   book.appendChild(root);
-  const bd = {l, el, root, list, n, p:el._f ? 1 : 0, pk:0, d:el._f ? -1 : 1, gen:GEN, raf:0, mode:'peek'};
+  const pe = {l, el, root, fr, bk, cast, s:el._f ? -1 : 1, cy:cy == null ? PHt() : cy, fx:PW, fy:0, gen:GEN, raf:0, mode:'peek'};
+  pe.fy = pe.cy;
   el.classList.add('hid'); el._turning = true;
-  benders.set(l, bd);
-  poseBend(bd);
-  return bd;
+  peels.set(l, pe);
+  renderPeel(pe, pe.fx, pe.fy);
+  return pe;
 }
-// q(u): how far (0..1) each point across the page has turned; u = 0 at the spine, 1 at the free edge
-function poseBend(bd){
-  const {n, p, pk, d} = bd, s = Math.sin(Math.PI * p);
-  const ang = u => -180 * clamp(p + d * BK * s * (Math.pow(u, BG) - BC) + d * pk * Math.pow(u, 2.2), 0, 1);
-  const shade = a => .6 * Math.pow(Math.sin(a * Math.PI / 360), 2);
-  const shine = a => { const x = Math.cos((a + 42) * Math.PI / 56); return Math.abs(a + 42) < 28 ? .16 * x * x : 0; };
-  const grad = (h0, h1, s0, s1) => `linear-gradient(90deg,rgba(255,255,255,${h0.toFixed(3)}),rgba(255,255,255,${h1.toFixed(3)})),linear-gradient(90deg,rgba(${SHC},${s0.toFixed(3)}),rgba(${SHC},${s1.toFixed(3)}))`;
-  let prev = 0;
-  for (let i = 0; i < n; i++) {
-    const a0 = ang(i / n), a1 = ang((i + 1) / n), a = ang((i + .5) / n), it = bd.list[i];
-    it.st.style.transform = `rotateY(${(a - prev).toFixed(2)}deg)`; prev = a;
-    it.f.style.background = grad(shine(a0), shine(a1), shade(a0), shade(a1));
-    const b0 = -180 - a0, b1 = -180 - a1;   // back side, measured the same way (0 = lying flat, facing us)
-    it.b.style.background = grad(shine(b1), shine(b0), shade(b1), shade(b0));
+// (fx, fy): where the lifted corner is now, measured from the spine outward along the page
+function renderPeel(pe, fx, fy){
+  const W = PW, H = PHt(), s = pe.s, cy = pe.cy;
+  [fx, fy] = constrain(fx, fy, cy); pe.fx = fx; pe.fy = fy;
+  const lift = s > 0 ? pe.fr : pe.bk, oth = s > 0 ? pe.bk : pe.fr, cast = pe.cast;
+  lift.style.zIndex = 2; oth.style.zIndex = 3;
+  lift.style.transform = s > 0 ? 'none' : 'translateX(-100%)';
+  const dx = W - fx, dy = cy - fy, len = Math.hypot(dx, dy);
+  if (len < .5) {
+    lift.style.visibility = 'visible'; lift.style.clipPath = 'none'; lift.lastElementChild.style.background = 'none';
+    oth.style.visibility = 'hidden'; cast.style.display = 'none'; return;
   }
-  updateCast();
+  const nx = dx / len, ny = dy / len, mx = (W + fx) / 2, my = (cy + fy) / 2, nm = nx * mx + ny * my;
+  const side = p => (p[0] - mx) * nx + (p[1] - my) * ny, RECT = [[0, 0], [W, 0], [W, H], [0, H]];
+  const rem = clipPoly(RECT, p => -side(p)), cut = clipPoly(RECT, side);
+  const LL = x => s > 0 ? x : W - x, OL = x => s > 0 ? W - x : x;
+  lift.style.visibility = areaOf(rem) > 1 ? 'visible' : 'hidden';
+  lift.style.clipPath = polyCss(rem.map(p => [LL(p[0]), p[1]]));
+  oth.style.visibility = areaOf(cut) > 1 ? 'visible' : 'hidden';
+  oth.style.clipPath = polyCss(cut.map(p => [OL(p[0]), p[1]]));
+  // mirror the back of the sheet across the fold line
+  const A = 1 - 2 * nx * nx, B = 2 * nx * ny, Dd = 1 - 2 * ny * ny;
+  const m = s > 0 ? [-A, B, -B, Dd, W * A + 2 * nx * nm, -B * W + 2 * ny * nm] : [-A, -B, B, Dd, -2 * nx * nm, 2 * ny * nm];
+  oth.style.transform = `matrix(${m.map(v => v.toFixed(5)).join(',')})`;
+  // light and shadow: dark in the crease, a glossy highlight on the folded-over flap, a shadow cast on the page beneath
+  const k1 = Math.min(1, len / (W * .22)) * Math.min(1, Math.max(0, fx + W) / (W * .3));
+  lift.lastElementChild.style.background = gradAt(LL(mx), my, s > 0 ? -nx : nx, -ny, W, H, [[0, `rgba(${SHC},${(.26 * k1).toFixed(3)})`], [W * .1, `rgba(${SHC},0)`]]);
+  oth.lastElementChild.style.background = gradAt(OL(mx), my, s > 0 ? -nx : nx, ny, W, H, [[0, `rgba(${SHC},${(.4 * k1).toFixed(3)})`], [W * .03, `rgba(255,255,255,${(.5 * k1).toFixed(3)})`], [W * .15, `rgba(${SHC},${(.12 * k1).toFixed(3)})`], [W * .5, `rgba(${SHC},0)`]]);
+  cast.style.display = 'block'; cast.style.left = (s > 0 ? 0 : -W) + 'px';
+  cast.style.background = gradAt(LL(mx), my, s > 0 ? nx : -nx, ny, W, H, [[0, `rgba(10,30,18,${(.45 * k1).toFixed(3)})`], [W * .24, 'rgba(10,30,18,0)']]);
 }
-function animBend(bd, to, dur, ease, done){
-  cancelAnimationFrame(bd.raf);
-  const from = {p:bd.p, pk:bd.pk, d:bd.d}, t0 = performance.now();
+function animPeel(pe, from, to, dur, ease, arc, done){
+  cancelAnimationFrame(pe.raf);
+  if (dur <= 0) { renderPeel(pe, to.x, to.y); if (done) done(); return; }
+  const t0 = performance.now();
   const step = now => {
-    if (bd.gen !== GEN) return;
-    const t = Math.min(1, (now - t0) / dur), e = ease(t);
-    bd.p = from.p + (to.p - from.p) * e; bd.pk = from.pk + (to.pk - from.pk) * e; bd.d = from.d + (to.d - from.d) * Math.min(1, t * 2.5);
-    poseBend(bd);
-    if (t < 1) bd.raf = requestAnimationFrame(step); else if (done) done();
+    if (pe.gen !== GEN) return;
+    const t = Math.min(1, (now - t0) / (dur * 1000)), e = ease(t);
+    renderPeel(pe, from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e + arc * Math.sin(Math.PI * e));
+    if (t < 1) pe.raf = requestAnimationFrame(step); else if (done) done();
   };
-  bd.raf = requestAnimationFrame(step);
+  pe.raf = requestAnimationFrame(step);
 }
-function endBend(bd){
-  cancelAnimationFrame(bd.raf);
-  if (bd.gen !== GEN || benders.get(bd.l) !== bd) return;
-  benders.delete(bd.l);
-  bd.el.classList.remove('hid'); bd.el._turning = false;
-  bd.root.remove(); updateCast();
+function endPeel(pe){
+  cancelAnimationFrame(pe.raf);
+  if (pe.gen !== GEN || peels.get(pe.l) !== pe) return;
+  peels.delete(pe.l);
+  pe.el.classList.remove('hid'); pe.el._turning = false;
+  pe.root.remove();
 }
-// soft shadow the lifting page throws onto the pages beneath it
-function updateCast(){
-  let l = 0, r = 0;
-  benders.forEach(b => { if (b.mode === 'peek') return; const s = Math.sin(Math.PI * b.p); r = Math.max(r, s * (1.1 - b.p)); l = Math.max(l, s * (b.p + .1)); });
-  const cl = $('.cast.l', book), cr = $('.cast.r', book);
-  if (cl) cl.style.opacity = Math.min(1, l).toFixed(3);
-  if (cr) cr.style.opacity = Math.min(1, r).toFixed(3);
-}
-function bendFlip(l, fwd, j){
-  const el = leaves[l], fresh = !benders.has(l);
-  const bd = makeBend(l, fresh && j ? 6 : strips());
-  bd.mode = 'turn'; bd.root.style.zIndex = 500 + j;
+function peelFlip(l, fwd, j, many){
+  const el = leaves[l], pe = makePeel(l);
+  pe.mode = 'turn'; pe.root.style.zIndex = 600 - j;
   el.classList.add('notr'); setLeaf(l, fwd); void el.offsetWidth; el.classList.remove('notr');
-  const to = fwd ? 1 : 0, dist = Math.abs(to - bd.p), rest = dist > .97 && bd.pk < .02;
-  animBend(bd, {p:to, pk:0, d:fwd ? 1 : -1}, rest ? 1250 : Math.max(380, 1100 * dist), rest ? easeIO : easeOut, () => endBend(bd));
+  const flipped = (pe.s > 0) === fwd, H = PHt();
+  const to = {x:flipped ? -PW : PW, y:pe.cy};
+  const atRest = Math.abs(pe.fx - PW) < 1 && Math.abs(pe.fy - pe.cy) < 1;
+  if (atRest && !flipped) { endPeel(pe); return; }
+  const from = atRest ? {x:PW - 1, y:pe.cy + (pe.cy ? -1 : 1)} : {x:pe.fx, y:pe.fy};
+  const dur = atRest ? (many ? .6 : .95) : .14 + .6 * Math.abs(to.x - from.x) / (2 * PW);
+  animPeel(pe, from, to, dur, atRest ? easeIO : easeOut, atRest ? (pe.cy ? -H * .16 : H * .16) : 0, () => endPeel(pe));
 }
 
 function buildBook(){
-  GEN++; benders.forEach(b => cancelAnimationFrame(b.raf)); benders.clear(); peekL = -1;
+  GEN++; peels.forEach(p => cancelAnimationFrame(p.raf)); peels.clear(); peekL = -1;
   buildPages();
   const thick = Math.min(16, 5 + Math.round(LEAVES * .7));
-  let html = `<div class="stack l"></div><div class="stack r"></div><div class="ribbon"></div><div class="cast l"></div><div class="cast r"></div>`;
+  let html = `<div class="stack l"></div><div class="stack r"></div><div class="ribbon"></div>`;
   for (let l = 0; l < LEAVES; l++) {
     html += `<div class="leaf${l === 0 || l === LEAVES - 1 ? ' board' : ''}" data-l="${l}"><div class="face front">${PAGES[2 * l].html}<div class="shd"></div></div><div class="face back">${PAGES[2 * l + 1].html}<div class="shd"></div></div></div>`;
   }
@@ -1496,9 +1527,9 @@ function layoutBook(){
   updateUI();
   clearTimeout(layoutBook.t); layoutBook.t = setTimeout(pauseHidden, 1200);
 }
-function flip(l, fwd, j = 0){
+function flip(l, fwd, j = 0, many = false){
   const el = leaves[l]; if (!el) return;
-  if (benders.has(l) || (canBend(l) && benders.size < 6)) return bendFlip(l, fwd, j);
+  if (peels.has(l) || (canPeel(l) && peels.size < 8)) return peelFlip(l, fwd, j, many);
   el._turning = true; el.classList.remove('turnf','turnb','peek'); void el.offsetWidth;
   el.classList.add(fwd ? 'turnf' : 'turnb');
   el.style.zIndex = 500 + j;
@@ -1524,7 +1555,8 @@ function goTo(t, side = 'R'){
   if (t === state.s) { state.side = side; layoutBook(); return; }
   const fwd = t > state.s, list = [];
   if (fwd) for (let l = state.s; l < t; l++) list.push(l); else for (let l = state.s - 1; l >= t; l--) list.push(l);
-  list.forEach((l, j) => setTimeout(() => flip(l, fwd, j), j * 85));
+  const gap = Math.max(45, Math.min(110, 420 / list.length)), many = list.length > 1;
+  list.forEach((l, j) => setTimeout(() => flip(l, fwd, j, many), j * gap));
   state.s = t; state.side = side; layoutBook();
 }
 function goFace(f){
@@ -1605,21 +1637,23 @@ addEventListener('pointermove', e => {
         const l = drag.dir === 1 ? state.s : state.s - 1;
         if ((drag.dir === 1 && state.s >= LEAVES) || (drag.dir === -1 && state.s <= 0)) { drag.dead = true; return; }
         drag.l = l; const el = leaves[l];
-        if (benders.has(l) || canBend(l)) {
-          const bd = makeBend(l, strips()); cancelAnimationFrame(bd.raf);
-          bd.mode = 'drag'; bd.root.style.zIndex = 600; bd.d = drag.dir; drag.bd = bd; drag.pk0 = bd.pk;
+        if (peels.has(l) || canPeel(l)) {
+          // grab the corner nearest the pointer (top or bottom) and peel it with the finger
+          const r = book.getBoundingClientRect(), k = PW / (r.width / 2);
+          const pe = makePeel(l, (drag.y0 - r.top) / r.height < .5 ? 0 : PHt()); cancelAnimationFrame(pe.raf);
+          pe.mode = 'drag'; pe.root.style.zIndex = 600;
+          Object.assign(drag, {pe, k, bx:pe.fx, by:pe.fy, x0:e.clientX, y0:e.clientY});
         } else { el.classList.add('drag'); el.style.zIndex = 600; el._turning = true; }
       }
     }
     if (drag.dead || single || drag.l == null) return;
-    drag.p = clamp(-dx * drag.dir / (PW * 1.25), 0, 1);
-    if (drag.bd) {
-      const bd = drag.bd;
-      bd.p = drag.dir === 1 ? drag.p : 1 - drag.p;
-      bd.pk = drag.pk0 * Math.max(0, 1 - drag.p * 4);
-      poseBend(bd);
+    if (drag.pe) {
+      const pe = drag.pe, ddx = (e.clientX - drag.x0) * drag.k, ddy = (e.clientY - drag.y0) * drag.k;
+      renderPeel(pe, drag.bx + pe.s * ddx, drag.by + ddy);
+      drag.p = clamp((PW - pe.fx) / (2 * PW), 0, 1);
       return;
     }
+    drag.p = clamp(-dx * drag.dir / (PW * 1.25), 0, 1);
     const el = leaves[drag.l], ang = drag.dir === 1 ? -180 * drag.p : -180 + 180 * drag.p;
     el.style.transform = `rotateY(${ang}deg)`;
     setShade(el, ang / -180);
@@ -1634,7 +1668,7 @@ addEventListener('pointerup', e => {
   if (single) { const dx = e.clientX - d.x0; if (dx < -40) next(); else if (dx > 40) prev(); return; }
   if (d.dead || d.l == null) return;
   const el = leaves[d.l]; el.classList.remove('drag');
-  if (!d.bd) [el.children[0].lastElementChild, el.children[1].lastElementChild].forEach(s => s.style.opacity = '');
+  if (!d.pe) [el.children[0].lastElementChild, el.children[1].lastElementChild].forEach(s => s.style.opacity = '');
   const fast = (performance.now() - d.t0) < 260 && d.p > .08;
   const commit = d.p > .33 || fast;
   if (commit) { if (d.dir === 1) { flip(d.l, true); state.s++; state.side = 'L'; } else { flip(d.l, false); state.s--; state.side = 'R'; } layoutBook(); hideHint(); }
@@ -1643,8 +1677,8 @@ addEventListener('pointerup', e => {
 addEventListener('pointercancel', () => { if (drag && drag.l != null) { const el = leaves[drag.l]; el.classList.remove('drag'); flip(drag.l, drag.dir !== 1); } drag = null; });
 function clearPeek(){
   if (peekL >= 0) {
-    const bd = benders.get(peekL), el = leaves[peekL];
-    if (bd) { if (bd.mode === 'peek') animBend(bd, {p:bd.p, pk:0, d:bd.d}, 420, easeOut, () => endBend(bd)); }
+    const pe = peels.get(peekL), el = leaves[peekL];
+    if (pe) { if (pe.mode === 'peek') animPeel(pe, {x:pe.fx, y:pe.fy}, {x:PW, y:pe.cy}, .38, easeOut, 0, () => endPeel(pe)); }
     else if (el && !el._turning) { el.classList.add('peek'); setLeaf(peekL, el._f); setTimeout(() => el.classList.remove('peek'), 460); }
   }
   peekL = -1;
@@ -1659,14 +1693,14 @@ function hover(e){
   else if (state.s > 0 && x < r.left + pw * .16 && x > r.left - 4) { want = state.s - 1; ang = state.s === LEAVES ? -166 : -169; }
   if (want !== peekL) clearPeek();
   if (want < 0 || want === peekL || !leaves[want]) return;
-  const el = leaves[want], bd0 = benders.get(want);
-  if (bd0 ? bd0.mode !== 'peek' : el._turning) return;
+  const el = leaves[want], pe0 = peels.get(want);
+  if (pe0 ? pe0.mode !== 'peek' : el._turning) return;
   peekL = want;
-  if (bd0 || canBend(want)) {
-    // paper page: curl just the outer corner up, like a thumb lifting it
-    const bd = makeBend(want, strips()), d = want === state.s ? 1 : -1;
-    bd.mode = 'peek'; bd.root.style.zIndex = 450;
-    animBend(bd, {p:bd.p, pk:.15, d}, 560, easeOut);
+  if (pe0 || canPeel(want)) {
+    // paper page: lift the corner nearest the pointer into a small dog-ear
+    const H = PHt(), pe = makePeel(want, (e.clientY - r.top) / r.height < .5 ? 0 : H);
+    pe.mode = 'peek'; pe.root.style.zIndex = 450;
+    animPeel(pe, {x:pe.fx, y:pe.fy}, {x:PW * .86, y:pe.cy ? pe.cy - PW * .09 : PW * .09}, .45, easeOut, 0);
   } else { el.classList.add('peek'); el.style.zIndex = 450; el.style.transform = `rotateY(${ang}deg)`; }
 }
 book.addEventListener('pointerleave', () => clearPeek());

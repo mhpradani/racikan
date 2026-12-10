@@ -16,6 +16,8 @@ A 3D page-flip cookbook. It sits on a softly animated kitchen wallpaper, and its
 | `index.html` | The book itself (served by GitHub Pages) |
 | `Code.gs` | The Google Apps Script backend that lives inside the "Maharani's Cookbook" Google Sheet |
 | `README.md` | This page |
+| `manifest.webmanifest` | Lets phones add the book to the home screen as its own app |
+| `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` | The home-screen icon (iPhone and Android) |
 
 ## How it works
 
